@@ -1,98 +1,20 @@
-import { supabase } from './supabase-client.js';
+document.addEventListener('DOMContentLoaded', () => {
+    const toast = document.getElementById('toast');
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    }[character]));
 
-document.addEventListener('DOMContentLoaded', async () => {
-    // 1. Verificar Autenticação Inicialmente
-    const checkAuth = async () => {
-        const { data: { session }, error } = await supabase.auth.getSession();
-        if (error || !session) {
-            window.location.replace('login');
-            return null;
-        }
-        document.body.style.display = 'block';
-        return session.user;
+    const api = async (path, options = {}) => {
+        const response = await fetch(path, options);
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || `Request failed with HTTP ${response.status}`);
+        return body;
     };
 
-    const user = await checkAuth();
-    if (!user) return;
-
-    // =========== NAVEGAÇÃO ENTRE SEÇÕES ===========
-    const navButtons = document.querySelectorAll('.section-nav__btn');
-    const sections = document.querySelectorAll('.admin__section');
-    const navMenu = document.getElementById('nav-menu');
-    const navToggle = document.getElementById('nav-toggle');
-
-    if (navToggle) {
-        navToggle.addEventListener('click', () => {
-            navMenu.classList.toggle('show-menu');
-        });
-    }
-
-    // Close menu when clicking outside
-    document.addEventListener('click', (e) => {
-        if (navMenu && navToggle && navMenu.classList.contains('show-menu')) {
-            if (!navMenu.contains(e.target) && !navToggle.contains(e.target)) {
-                navMenu.classList.remove('show-menu');
-            }
-        }
-    });
-
-    navButtons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const target = btn.dataset.target;
-
-            navButtons.forEach(b => b.classList.remove('active'));
-            sections.forEach(s => s.classList.remove('active'));
-
-            btn.classList.add('active');
-            document.getElementById(`${target}-section`).classList.add('active');
-
-            // Close mobile menu on click
-            if (navMenu) {
-                navMenu.classList.remove('show-menu');
-            }
-        });
-    });
-
-    // =========== VARIÁVEIS DO DOM ===========
-    const toast = document.getElementById('toast');
-    const logoutBtn = document.getElementById('logout-btn');
-
-    // Settings
-    const settingsForm = document.getElementById('settings-form');
-    const emailInput = document.getElementById('email');
-    const phoneInput = document.getElementById('phone');
-    const githubInput = document.getElementById('github');
-    const linkedinInput = document.getElementById('linkedin');
-    const resumeInput = document.getElementById('resume');
-    const saveSettingsBtn = document.getElementById('save-settings-btn');
-
-    // Projects
-    const projectForm = document.getElementById('project-form');
-    const projectIdInput = document.getElementById('project-id');
-    const projectTitleInput = document.getElementById('project-title');
-    const projectSubtitleInput = document.getElementById('project-subtitle');
-    const projectDescInput = document.getElementById('project-desc');
-    const projectTagsInput = document.getElementById('project-tags');
-    const projectLinkInput = document.getElementById('project-link');
-    const projectImageInput = document.getElementById('project-image');
-    const projectImageFileInput = document.getElementById('project-image-file');
-    const projectImagePreview = document.getElementById('project-image-preview');
-    const projectImagePreviewImg = projectImagePreview.querySelector('img');
-    const cancelProjectBtn = document.getElementById('cancel-project-btn');
-    const projectsList = document.getElementById('projects-list');
-
-    // Skills
-    const skillForm = document.getElementById('skill-form');
-    const skillIdInput = document.getElementById('skill-id');
-    const skillNameInput = document.getElementById('skill-name');
-    const skillCategoryInput = document.getElementById('skill-category');
-    const skillIconInput = document.getElementById('skill-icon');
-    const cancelSkillBtn = document.getElementById('cancel-skill-btn');
-    const skillsList = document.getElementById('skills-list');
-
-    let currentSettingsId = null;
-
-    // =========== FUNÇÕES AUXILIARES ===========
     const showToast = (message, isError = false) => {
         toast.querySelector('span').textContent = message;
         toast.className = `toast show ${isError ? 'error' : 'success'}`;
@@ -100,312 +22,308 @@ document.addEventListener('DOMContentLoaded', async () => {
         setTimeout(() => toast.classList.remove('show'), 3000);
     };
 
-    const setLoading = (btn, isLoading, originalText) => {
-        if (isLoading) {
-            btn.innerHTML = 'Processando... <i class="ph ph-spinner ph-spin"></i>';
-            btn.style.opacity = '0.7';
-            btn.style.pointerEvents = 'none';
-        } else {
-            btn.innerHTML = originalText;
-            btn.style.opacity = '1';
-            btn.style.pointerEvents = 'auto';
-        }
+    const setLoading = (button, isLoading, originalText) => {
+        button.disabled = isLoading;
+        button.innerHTML = isLoading
+            ? 'Processando... <i class="ph ph-spinner ph-spin"></i>'
+            : originalText;
     };
 
-    // =========== CONFIGURAÇÕES (SETTINGS) ===========
+    const jsonOptions = (method, body) => ({
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+
+    const uploadFile = async (file, kind) => {
+        const formData = new FormData();
+        formData.set('file', file);
+        formData.set('kind', kind);
+        const result = await api('/api/admin/uploads', { method: 'POST', body: formData });
+        return result.url;
+    };
+
+    const navButtons = document.querySelectorAll('.section-nav__btn');
+    const sections = document.querySelectorAll('.admin__section');
+    const navMenu = document.getElementById('nav-menu');
+    const navToggle = document.getElementById('nav-toggle');
+
+    navToggle?.addEventListener('click', () => navMenu.classList.toggle('show-menu'));
+    document.addEventListener('click', (event) => {
+        if (navMenu?.classList.contains('show-menu')
+            && !navMenu.contains(event.target)
+            && !navToggle?.contains(event.target)) {
+            navMenu.classList.remove('show-menu');
+        }
+    });
+
+    navButtons.forEach((button) => button.addEventListener('click', () => {
+        navButtons.forEach((item) => item.classList.remove('active'));
+        sections.forEach((section) => section.classList.remove('active'));
+        button.classList.add('active');
+        document.getElementById(`${button.dataset.target}-section`).classList.add('active');
+        navMenu?.classList.remove('show-menu');
+    }));
+
+    document.getElementById('logout-btn').addEventListener('click', () => {
+        window.location.assign('/cdn-cgi/access/logout');
+    });
+
+    const settingsForm = document.getElementById('settings-form');
+    const saveSettingsButton = document.getElementById('save-settings-btn');
+    const settingsFields = {
+        email: document.getElementById('email'),
+        phone_number: document.getElementById('phone'),
+        github_url: document.getElementById('github'),
+        linkedin_url: document.getElementById('linkedin'),
+        resume_link: document.getElementById('resume'),
+    };
     const loadSettings = async () => {
         try {
-            const { data, error } = await supabase.from('portfolio_settings').select('*').limit(1).single();
-            if (error && error.code !== 'PGRST116') throw error;
-            if (data) {
-                currentSettingsId = data.id;
-                emailInput.value = data.email || '';
-                phoneInput.value = data.phone_number || '';
-                githubInput.value = data.github_url || '';
-                linkedinInput.value = data.linkedin_url || '';
-                resumeInput.value = data.resume_link || '';
-            }
+            const settings = await api('/api/admin/settings');
+            Object.entries(settingsFields).forEach(([key, field]) => { field.value = settings[key] || ''; });
         } catch (error) {
-            console.error('Erro:', error.message);
+            console.error('Unable to load settings:', error);
             showToast('Erro ao carregar configurações', true);
         }
     };
 
-    settingsForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        setLoading(saveSettingsBtn, true, 'Salvar Alterações <i class="ph ph-floppy-disk"></i>');
-        const payload = {
-            email: emailInput.value,
-            phone_number: phoneInput.value,
-            github_url: githubInput.value,
-            linkedin_url: linkedinInput.value,
-            resume_link: resumeInput.value,
-        };
+    settingsForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        setLoading(saveSettingsButton, true, 'Salvar Alterações <i class="ph ph-floppy-disk"></i>');
         try {
-            const { error } = currentSettingsId
-                ? await supabase.from('portfolio_settings').update(payload).eq('id', currentSettingsId)
-                : await supabase.from('portfolio_settings').insert([payload]);
-            if (error) throw error;
+            const settings = Object.fromEntries(Object.entries(settingsFields).map(([key, field]) => [key, field.value]));
+            await api('/api/admin/settings', jsonOptions('PUT', settings));
             showToast('Configurações salvas!');
-            await loadSettings();
         } catch (error) {
-            showToast('Erro ao salvar', true);
+            console.error('Unable to save settings:', error);
+            showToast(error.message || 'Erro ao salvar configurações', true);
         } finally {
-            setLoading(saveSettingsBtn, false, 'Salvar Alterações <i class="ph ph-floppy-disk"></i>');
+            setLoading(saveSettingsButton, false, 'Salvar Alterações <i class="ph ph-floppy-disk"></i>');
         }
     });
 
-    // =========== PROJETOS (PROJECTS) ===========
+    const projectForm = document.getElementById('project-form');
+    const projectId = document.getElementById('project-id');
+    const projectImage = document.getElementById('project-image');
+    const projectImageFile = document.getElementById('project-image-file');
+    const projectImagePreview = document.getElementById('project-image-preview');
+    const projectImagePreviewImg = projectImagePreview.querySelector('img');
+    const saveProjectButton = document.getElementById('save-project-btn');
+    const cancelProjectButton = document.getElementById('cancel-project-btn');
+    const projectsList = document.getElementById('projects-list');
+    let projects = [];
+
     const loadProjects = async () => {
         try {
-            const { data, error } = await supabase.from('projects').select('*').order('display_order', { ascending: true });
-            if (error) throw error;
-            projectsList.innerHTML = data.map(p => `
+            projects = await api('/api/admin/projects');
+            projectsList.innerHTML = projects.map((project) => `
                 <div class="item-card">
                     <div class="item-info">
-                        <h4>${p.title}</h4>
-                        <p>${p.subtitle || ''}</p>
+                        <h4>${escapeHtml(project.title)}</h4>
+                        <p>${escapeHtml(project.subtitle)}</p>
                     </div>
                     <div class="item-actions">
-                        <button class="btn-icon" onclick="editProject('${p.id}')"><i class="ph ph-pencil"></i></button>
-                        <button class="btn-icon btn-icon--delete" onclick="deleteProject('${p.id}')"><i class="ph ph-trash"></i></button>
+                        <button class="btn-icon" data-edit-project="${escapeHtml(project.id)}" aria-label="Editar projeto"><i class="ph ph-pencil"></i></button>
+                        <button class="btn-icon btn-icon--delete" data-delete-project="${escapeHtml(project.id)}" aria-label="Excluir projeto"><i class="ph ph-trash"></i></button>
                     </div>
                 </div>
             `).join('');
-        } catch (error) { showToast('Erro ao carregar projetos', true); }
-    };
-
-    window.editProject = async (id) => {
-        const { data, error } = await supabase.from('projects').select('*').eq('id', id).single();
-        if (data) {
-            projectIdInput.value = data.id;
-            projectTitleInput.value = data.title;
-            projectSubtitleInput.value = data.subtitle || '';
-            projectDescInput.value = data.description || '';
-            projectTagsInput.value = (data.tags || []).join(', ');
-            projectLinkInput.value = data.link || '';
-            projectImageInput.value = data.image_url || '';
-            projectImageFileInput.value = ''; // Reset file input
-
-            if (data.image_url) {
-                projectImagePreview.style.display = 'block';
-                projectImagePreviewImg.src = data.image_url;
-            } else {
-                projectImagePreview.style.display = 'none';
-                projectImagePreviewImg.src = '';
-            }
-
-            document.getElementById('save-project-btn').innerHTML = 'Atualizar Projeto <i class="ph ph-check"></i>';
-            cancelProjectBtn.style.display = 'block';
-            document.getElementById('projects-section').scrollIntoView({ behavior: 'smooth' });
+        } catch (error) {
+            console.error('Unable to load projects:', error);
+            showToast('Erro ao carregar projetos', true);
         }
     };
 
-    window.deleteProject = async (id) => {
-        if (!confirm('Excluir este projeto?')) return;
-        const { error } = await supabase.from('projects').delete().eq('id', id);
-        if (error) showToast('Erro ao excluir', true);
-        else { showToast('Projeto excluído'); loadProjects(); }
-    };
+    projectsList.addEventListener('click', async (event) => {
+        const editButton = event.target.closest('[data-edit-project]');
+        const deleteButton = event.target.closest('[data-delete-project]');
+        if (editButton) {
+            const project = projects.find((item) => item.id === editButton.dataset.editProject);
+            if (!project) return;
+            projectId.value = project.id;
+            document.getElementById('project-title').value = project.title;
+            document.getElementById('project-subtitle').value = project.subtitle || '';
+            document.getElementById('project-desc').value = project.description || '';
+            document.getElementById('project-tags').value = (project.tags || []).join(', ');
+            document.getElementById('project-link').value = project.link || '';
+            projectImage.value = project.image_url || '';
+            projectImageFile.value = '';
+            projectImagePreview.style.display = project.image_url ? 'block' : 'none';
+            projectImagePreviewImg.src = project.image_url || '';
+            saveProjectButton.innerHTML = 'Atualizar Projeto <i class="ph ph-check"></i>';
+            cancelProjectButton.style.display = 'block';
+            document.getElementById('projects-section').scrollIntoView({ behavior: 'smooth' });
+        } else if (deleteButton && window.confirm('Excluir este projeto?')) {
+            try {
+                await api(`/api/admin/projects/${encodeURIComponent(deleteButton.dataset.deleteProject)}`, { method: 'DELETE' });
+                showToast('Projeto excluído');
+                await loadProjects();
+            } catch (error) {
+                console.error('Unable to delete project:', error);
+                showToast(error.message || 'Erro ao excluir projeto', true);
+            }
+        }
+    });
 
-    cancelProjectBtn.addEventListener('click', () => {
+    cancelProjectButton.addEventListener('click', () => {
         projectForm.reset();
-        projectIdInput.value = '';
-        projectImageInput.value = '';
+        projectId.value = '';
+        projectImage.value = '';
         projectImagePreview.style.display = 'none';
         projectImagePreviewImg.src = '';
-        document.getElementById('save-project-btn').innerHTML = 'Adicionar Projeto <i class="ph ph-plus"></i>';
-        cancelProjectBtn.style.display = 'none';
+        saveProjectButton.innerHTML = 'Adicionar Projeto <i class="ph ph-plus"></i>';
+        cancelProjectButton.style.display = 'none';
     });
 
-    projectForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const id = projectIdInput.value;
-
-        setLoading(document.getElementById('save-project-btn'), true, '');
-
-        let finalImageUrl = projectImageInput.value;
-
-        // Verify if a new file was selected for upload
-        if (projectImageFileInput.files && projectImageFileInput.files.length > 0) {
-            const file = projectImageFileInput.files[0];
-            const fileExt = file.name.split('.').pop();
-            const fileName = `${Math.random()}.${fileExt}`;
-            const filePath = `${fileName}`;
-
-            // Upload the file to the 'project-images' bucket
-            const { error: uploadError } = await supabase.storage
-                .from('project-images')
-                .upload(filePath, file);
-
-            if (uploadError) {
-                console.error("Detalhes do Erro de Upload no Supabase:", uploadError);
-                setLoading(document.getElementById('save-project-btn'), false, id ? 'Atualizar Projeto <i class="ph ph-check"></i>' : 'Adicionar Projeto <i class="ph ph-plus"></i>');
-                showToast('Erro ao fazer upload da imagem', true);
-                return;
+    projectForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const editing = Boolean(projectId.value);
+        const originalText = editing
+            ? 'Atualizar Projeto <i class="ph ph-check"></i>'
+            : 'Adicionar Projeto <i class="ph ph-plus"></i>';
+        setLoading(saveProjectButton, true, originalText);
+        try {
+            let imageUrl = projectImage.value;
+            if (projectImageFile.files[0]) {
+                imageUrl = await uploadFile(projectImageFile.files[0], 'project-image');
             }
-
-            // Get the public URL
-            const { data: { publicUrl } } = supabase.storage
-                .from('project-images')
-                .getPublicUrl(filePath);
-
-            finalImageUrl = publicUrl;
-        }
-
-        const payload = {
-            title: projectTitleInput.value,
-            subtitle: projectSubtitleInput.value,
-            description: projectDescInput.value,
-            tags: projectTagsInput.value.split(',').map(t => t.trim()).filter(t => t),
-            link: projectLinkInput.value,
-            image_url: finalImageUrl || null,
-        };
-
-        const { error } = id
-            ? await supabase.from('projects').update(payload).eq('id', id)
-            : await supabase.from('projects').insert([payload]);
-        setLoading(document.getElementById('save-project-btn'), false, id ? 'Atualizar Projeto <i class="ph ph-check"></i>' : 'Adicionar Projeto <i class="ph ph-plus"></i>');
-
-        if (error) showToast('Erro ao salvar projeto', true);
-        else {
-            showToast(id ? 'Projeto atualizado' : 'Projeto adicionado');
-            cancelProjectBtn.click();
-            loadProjects();
+            const project = {
+                title: document.getElementById('project-title').value,
+                subtitle: document.getElementById('project-subtitle').value,
+                description: document.getElementById('project-desc').value,
+                tags: document.getElementById('project-tags').value.split(',').map((tag) => tag.trim()).filter(Boolean),
+                link: document.getElementById('project-link').value,
+                image_url: imageUrl || null,
+            };
+            const path = editing ? `/api/admin/projects/${encodeURIComponent(projectId.value)}` : '/api/admin/projects';
+            await api(path, jsonOptions(editing ? 'PUT' : 'POST', project));
+            showToast(editing ? 'Projeto atualizado' : 'Projeto adicionado');
+            cancelProjectButton.click();
+            await loadProjects();
+        } catch (error) {
+            console.error('Unable to save project:', error);
+            showToast(error.message || 'Erro ao salvar projeto', true);
+        } finally {
+            setLoading(saveProjectButton, false, originalText);
         }
     });
 
-    // =========== HABILIDADES (SKILLS) ===========
+    const skillForm = document.getElementById('skill-form');
+    const skillId = document.getElementById('skill-id');
+    const saveSkillButton = document.getElementById('save-skill-btn');
+    const cancelSkillButton = document.getElementById('cancel-skill-btn');
+    const skillsList = document.getElementById('skills-list');
+    let skills = [];
+
     const loadSkills = async () => {
         try {
-            const { data, error } = await supabase.from('skills').select('*').order('display_order', { ascending: true });
-            if (error) throw error;
-            skillsList.innerHTML = data.map(s => `
+            skills = await api('/api/admin/skills');
+            skillsList.innerHTML = skills.map((skill) => `
                 <div class="item-card">
                     <div class="item-info">
-                        <h4>${s.name}</h4>
-                        <p>${s.category}</p>
+                        <h4>${escapeHtml(skill.name)}</h4>
+                        <p>${escapeHtml(skill.category)}</p>
                     </div>
                     <div class="item-actions">
-                        <button class="btn-icon" onclick="editSkill('${s.id}')"><i class="ph ph-pencil"></i></button>
-                        <button class="btn-icon btn-icon--delete" onclick="deleteSkill('${s.id}')"><i class="ph ph-trash"></i></button>
+                        <button class="btn-icon" data-edit-skill="${escapeHtml(skill.id)}" aria-label="Editar habilidade"><i class="ph ph-pencil"></i></button>
+                        <button class="btn-icon btn-icon--delete" data-delete-skill="${escapeHtml(skill.id)}" aria-label="Excluir habilidade"><i class="ph ph-trash"></i></button>
                     </div>
                 </div>
             `).join('');
-        } catch (error) { showToast('Erro ao carregar habilidades', true); }
-    };
-
-    window.editSkill = async (id) => {
-        const { data, error } = await supabase.from('skills').select('*').eq('id', id).single();
-        if (data) {
-            skillIdInput.value = data.id;
-            skillNameInput.value = data.name;
-            skillCategoryInput.value = data.category;
-            skillIconInput.value = data.icon || '';
-
-            document.getElementById('save-skill-btn').innerHTML = 'Atualizar <i class="ph ph-check"></i>';
-            cancelSkillBtn.style.display = 'block';
+        } catch (error) {
+            console.error('Unable to load skills:', error);
+            showToast('Erro ao carregar habilidades', true);
         }
     };
 
-    window.deleteSkill = async (id) => {
-        if (!confirm('Excluir habilidade?')) return;
-        const { error } = await supabase.from('skills').delete().eq('id', id);
-        if (error) showToast('Erro ao excluir', true);
-        else { showToast('Habilidade excluída'); loadSkills(); }
-    };
-
-    cancelSkillBtn.addEventListener('click', () => {
-        skillForm.reset();
-        skillIdInput.value = '';
-        document.getElementById('save-skill-btn').innerHTML = 'Adicionar Habilidade <i class="ph ph-plus"></i>';
-        cancelSkillBtn.style.display = 'none';
-    });
-
-    skillForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const id = skillIdInput.value;
-        const payload = {
-            name: skillNameInput.value,
-            category: skillCategoryInput.value,
-            icon: skillIconInput.value,
-        };
-
-        const btn = document.getElementById('save-skill-btn');
-        setLoading(btn, true, '');
-        const { error } = id
-            ? await supabase.from('skills').update(payload).eq('id', id)
-            : await supabase.from('skills').insert([payload]);
-        setLoading(btn, false, id ? 'Atualizar <i class="ph ph-check"></i>' : 'Adicionar Habilidade <i class="ph ph-plus"></i>');
-
-        if (error) showToast('Erro ao salvar habilidade', true);
-        else {
-            showToast(id ? 'Habilidade atualizada' : 'Habilidade adicionada');
-            cancelSkillBtn.click();
-            loadSkills();
-        }
-    });
-
-    // =========== FILE PREVIEW & UPLOAD TRIGGERS ===========
-    const resumeFileInput = document.getElementById('resume-file');
-    const uploadResumeBtn = document.getElementById('upload-resume-btn');
-    const uploadProjectImageBtn = document.getElementById('upload-project-image-btn');
-
-    uploadResumeBtn.addEventListener('click', () => resumeFileInput.click());
-    uploadProjectImageBtn.addEventListener('click', () => projectImageFileInput.click());
-
-    resumeFileInput.addEventListener('change', async (e) => {
-        if (e.target.files && e.target.files[0]) {
-            const file = e.target.files[0];
-            const fileExt = file.name.split('.').pop();
-            const fileName = `curriculo_${Date.now()}.${fileExt}`;
-            const filePath = `${fileName}`;
-
-            setLoading(uploadResumeBtn, true, '<i class="ph ph-upload-simple"></i> Upload');
-
+    skillsList.addEventListener('click', async (event) => {
+        const editButton = event.target.closest('[data-edit-skill]');
+        const deleteButton = event.target.closest('[data-delete-skill]');
+        if (editButton) {
+            const skill = skills.find((item) => item.id === editButton.dataset.editSkill);
+            if (!skill) return;
+            skillId.value = skill.id;
+            document.getElementById('skill-name').value = skill.name;
+            document.getElementById('skill-category').value = skill.category;
+            document.getElementById('skill-icon').value = skill.icon || '';
+            saveSkillButton.innerHTML = 'Atualizar <i class="ph ph-check"></i>';
+            cancelSkillButton.style.display = 'block';
+        } else if (deleteButton && window.confirm('Excluir habilidade?')) {
             try {
-                // Upload to 'resumes' or 'project-images' as a fallback if 'resumes' doesn't exist
-                // The prompt implies adding a resume, let's try 'resumes' first
-                const { error: uploadError } = await supabase.storage
-                    .from('project-images') // Reusing project-images for simplicity unless instructed otherwise
-                    .upload(`resumes/${filePath}`, file);
-
-                if (uploadError) throw uploadError;
-
-                const { data: { publicUrl } } = supabase.storage
-                    .from('project-images')
-                    .getPublicUrl(`resumes/${filePath}`);
-
-                resumeInput.value = publicUrl;
-                showToast('Currículo carregado com sucesso!');
+                await api(`/api/admin/skills/${encodeURIComponent(deleteButton.dataset.deleteSkill)}`, { method: 'DELETE' });
+                showToast('Habilidade excluída');
+                await loadSkills();
             } catch (error) {
-                console.error("Erro no upload do currículo:", error);
-                showToast('Erro ao fazer upload do currículo', true);
-            } finally {
-                setLoading(uploadResumeBtn, false, '<i class="ph ph-upload-simple"></i> Upload');
+                console.error('Unable to delete skill:', error);
+                showToast(error.message || 'Erro ao excluir habilidade', true);
             }
         }
     });
 
-    projectImageFileInput.addEventListener('change', (e) => {
-        if (e.target.files && e.target.files[0]) {
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                projectImagePreview.style.display = 'block';
-                projectImagePreviewImg.src = e.target.result;
-                uploadProjectImageBtn.innerHTML = '<i class="ph ph-image"></i> Alterar Imagem';
-            }
-            reader.readAsDataURL(e.target.files[0]);
+    cancelSkillButton.addEventListener('click', () => {
+        skillForm.reset();
+        skillId.value = '';
+        saveSkillButton.innerHTML = 'Adicionar Habilidade <i class="ph ph-plus"></i>';
+        cancelSkillButton.style.display = 'none';
+    });
+
+    skillForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const editing = Boolean(skillId.value);
+        const originalText = editing
+            ? 'Atualizar <i class="ph ph-check"></i>'
+            : 'Adicionar Habilidade <i class="ph ph-plus"></i>';
+        setLoading(saveSkillButton, true, originalText);
+        try {
+            const skill = {
+                name: document.getElementById('skill-name').value,
+                category: document.getElementById('skill-category').value,
+                icon: document.getElementById('skill-icon').value,
+            };
+            const path = editing ? `/api/admin/skills/${encodeURIComponent(skillId.value)}` : '/api/admin/skills';
+            await api(path, jsonOptions(editing ? 'PUT' : 'POST', skill));
+            showToast(editing ? 'Habilidade atualizada' : 'Habilidade adicionada');
+            cancelSkillButton.click();
+            await loadSkills();
+        } catch (error) {
+            console.error('Unable to save skill:', error);
+            showToast(error.message || 'Erro ao salvar habilidade', true);
+        } finally {
+            setLoading(saveSkillButton, false, originalText);
         }
     });
 
-    // =========== LOGOUT ===========
-    logoutBtn.addEventListener('click', async () => {
-        await supabase.auth.signOut();
-        window.location.replace('login');
+    const resumeFileInput = document.getElementById('resume-file');
+    const uploadResumeButton = document.getElementById('upload-resume-btn');
+    const uploadProjectImageButton = document.getElementById('upload-project-image-btn');
+    uploadResumeButton.addEventListener('click', () => resumeFileInput.click());
+    uploadProjectImageButton.addEventListener('click', () => projectImageFile.click());
+
+    resumeFileInput.addEventListener('change', async () => {
+        const file = resumeFileInput.files[0];
+        if (!file) return;
+        setLoading(uploadResumeButton, true, '<i class="ph ph-upload-simple"></i> Upload');
+        try {
+            settingsFields.resume_link.value = await uploadFile(file, 'resume');
+            showToast('Currículo carregado com sucesso!');
+        } catch (error) {
+            console.error('Unable to upload resume:', error);
+            showToast(error.message || 'Erro ao fazer upload do currículo', true);
+        } finally {
+            setLoading(uploadResumeButton, false, '<i class="ph ph-upload-simple"></i> Upload');
+            resumeFileInput.value = '';
+        }
     });
 
-    // Inicialização
+    projectImageFile.addEventListener('change', () => {
+        const file = projectImageFile.files[0];
+        if (!file) return;
+        projectImagePreview.style.display = 'block';
+        projectImagePreviewImg.src = URL.createObjectURL(file);
+        uploadProjectImageButton.innerHTML = '<i class="ph ph-image"></i> Alterar Imagem';
+    });
+
     loadSettings();
     loadProjects();
     loadSkills();

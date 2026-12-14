@@ -4,15 +4,16 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run build && wrangler pages dev dist",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "wrangler pages dev dist"
   },
   "devDependencies": {
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "wrangler": "^4.0.0"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.42.0"
+    "jose": "^6.0.0"
   },
   "engines": {
     "node": "24.x"
