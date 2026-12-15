@@ -49,3 +49,7 @@ Configure `CF_ACCESS_TEAM_DOMAIN` e `CF_ACCESS_AUD` nas variáveis de ambiente d
 ## Dados existentes
 
 O schema inicial está em `migrations/0001_init.sql`. Dados que estavam no banco anterior não são copiados automaticamente: exporte os registros de configurações, projetos e habilidades e importe-os no D1 antes da publicação. Uploads novos são armazenados no bucket R2 e servidos pela rota pública `/api/files/`.
+
+
+git commit --allow-empty -m "Trigger Cloudflare deployment"
+git push
