@@ -3,4 +3,3 @@ dist/
 .wrangler/
 .DS_Store
 *.local
-.dev.vars

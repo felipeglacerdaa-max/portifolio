@@ -1,3 +1,5 @@
+import { supabase } from './supabase-client.js';
+
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
     '&': '&amp;',
     '<': '&lt;',
@@ -83,32 +85,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     const resumeButton = document.getElementById('resume-btn');
 
     try {
-        const response = await fetch('/api/public');
-        if (!response.ok) throw new Error(`Portfolio API returned HTTP ${response.status}`);
-        const { settings, projects, skills } = await response.json();
+        const [
+            { data: settings, error: settingsError },
+            { data: projects, error: projectsError },
+            { data: skills, error: skillsError },
+        ] = await Promise.all([
+            supabase.from('portfolio_settings').select('*').limit(1).maybeSingle(),
+            supabase.from('projects').select('*').order('display_order', { ascending: true }),
+            supabase.from('skills').select('*').order('display_order', { ascending: true }),
+        ]);
+        if (settingsError) throw settingsError;
+        if (projectsError) throw projectsError;
+        if (skillsError) throw skillsError;
+        const portfolioSettings = settings || {};
 
-        if (settings.email) {
+        if (portfolioSettings.email) {
             document.querySelectorAll('a[href^="mailto:"]').forEach((link) => {
-                link.href = `mailto:${encodeURIComponent(settings.email)}`;
+                link.href = `mailto:${encodeURIComponent(portfolioSettings.email)}`;
             });
-            if (emailElement) emailElement.textContent = settings.email;
-            if (contactButton) contactButton.href = `mailto:${encodeURIComponent(settings.email)}`;
+            if (emailElement) emailElement.textContent = portfolioSettings.email;
+            if (contactButton) contactButton.href = `mailto:${encodeURIComponent(portfolioSettings.email)}`;
         }
-        if (settings.phone_number && phoneElement) phoneElement.textContent = settings.phone_number;
+        if (portfolioSettings.phone_number && phoneElement) phoneElement.textContent = portfolioSettings.phone_number;
 
-        const githubUrl = safeUrl(settings.github_url);
-        const linkedinUrl = safeUrl(settings.linkedin_url);
+        const githubUrl = safeUrl(portfolioSettings.github_url);
+        const linkedinUrl = safeUrl(portfolioSettings.linkedin_url);
         if (githubUrl) document.querySelectorAll('a[href*="github.com"]').forEach((link) => { link.href = githubUrl; });
         if (linkedinUrl) document.querySelectorAll('a[href*="linkedin.com"]').forEach((link) => { link.href = linkedinUrl; });
 
-        const resumeUrl = safeUrl(settings.resume_link);
+        const resumeUrl = safeUrl(portfolioSettings.resume_link);
         if (resumeUrl && resumeButton) {
             resumeButton.href = resumeUrl;
             resumeButton.style.display = 'inline-flex';
         }
 
-        if (projectsContainer) renderProjects(projects, projectsContainer);
-        if (skillsContainer) renderSkills(skills, skillsContainer);
+        if (projectsContainer) renderProjects(projects || [], projectsContainer);
+        if (skillsContainer) renderSkills(skills || [], skillsContainer);
         initReveal();
     } catch (error) {
         console.error('Unable to load portfolio content:', error);

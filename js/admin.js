@@ -1,4 +1,21 @@
-document.addEventListener('DOMContentLoaded', () => {
+import { supabase } from './supabase-client.js';
+
+document.addEventListener('DOMContentLoaded', async () => {
+    try {
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (session) {
+            document.body.style.display = 'block';
+        } else {
+            window.location.replace('login.html');
+            return;
+        }
+    } catch (error) {
+        console.error('Unable to check admin session:', error);
+        window.location.replace('login.html');
+        return;
+    }
+
     const toast = document.getElementById('toast');
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
         '&': '&amp;',
@@ -7,13 +24,6 @@ document.addEventListener('DOMContentLoaded', () => {
         '"': '&quot;',
         "'": '&#39;',
     }[character]));
-
-    const api = async (path, options = {}) => {
-        const response = await fetch(path, options);
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.error || `Request failed with HTTP ${response.status}`);
-        return body;
-    };
 
     const showToast = (message, isError = false) => {
         toast.querySelector('span').textContent = message;
@@ -29,18 +39,14 @@ document.addEventListener('DOMContentLoaded', () => {
             : originalText;
     };
 
-    const jsonOptions = (method, body) => ({
-        method,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-
     const uploadFile = async (file, kind) => {
-        const formData = new FormData();
-        formData.set('file', file);
-        formData.set('kind', kind);
-        const result = await api('/api/admin/uploads', { method: 'POST', body: formData });
-        return result.url;
+        const extension = file.name.split('.').pop().toLowerCase();
+        const fileName = `${crypto.randomUUID()}.${extension}`;
+        const filePath = kind === 'resume' ? `resumes/${fileName}` : fileName;
+        const { error } = await supabase.storage.from('project-images').upload(filePath, file);
+        if (error) throw error;
+        const { data } = supabase.storage.from('project-images').getPublicUrl(filePath);
+        return data.publicUrl;
     };
 
     const navButtons = document.querySelectorAll('.section-nav__btn');
@@ -65,8 +71,17 @@ document.addEventListener('DOMContentLoaded', () => {
         navMenu?.classList.remove('show-menu');
     }));
 
-    document.getElementById('logout-btn').addEventListener('click', () => {
-        window.location.assign('/cdn-cgi/access/logout');
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+        try {
+            const { error } = await supabase.auth.signOut();
+            if (error) {
+                throw error;
+            }
+            window.location.assign('login.html');
+        } catch (error) {
+            console.error('Unable to sign out:', error);
+            showToast('Erro ao sair da conta', true);
+        }
     });
 
     const settingsForm = document.getElementById('settings-form');
@@ -78,10 +93,17 @@ document.addEventListener('DOMContentLoaded', () => {
         linkedin_url: document.getElementById('linkedin'),
         resume_link: document.getElementById('resume'),
     };
+    let settingsId = null;
     const loadSettings = async () => {
         try {
-            const settings = await api('/api/admin/settings');
-            Object.entries(settingsFields).forEach(([key, field]) => { field.value = settings[key] || ''; });
+            const { data, error } = await supabase
+                .from('portfolio_settings')
+                .select('*')
+                .limit(1)
+                .maybeSingle();
+            if (error) throw error;
+            settingsId = data?.id ?? null;
+            Object.entries(settingsFields).forEach(([key, field]) => { field.value = data?.[key] || ''; });
         } catch (error) {
             console.error('Unable to load settings:', error);
             showToast('Erro ao carregar configurações', true);
@@ -93,7 +115,11 @@ document.addEventListener('DOMContentLoaded', () => {
         setLoading(saveSettingsButton, true, 'Salvar Alterações <i class="ph ph-floppy-disk"></i>');
         try {
             const settings = Object.fromEntries(Object.entries(settingsFields).map(([key, field]) => [key, field.value]));
-            await api('/api/admin/settings', jsonOptions('PUT', settings));
+            const result = settingsId
+                ? await supabase.from('portfolio_settings').update(settings).eq('id', settingsId)
+                : await supabase.from('portfolio_settings').insert(settings);
+            if (result.error) throw result.error;
+            await loadSettings();
             showToast('Configurações salvas!');
         } catch (error) {
             console.error('Unable to save settings:', error);
@@ -116,7 +142,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const loadProjects = async () => {
         try {
-            projects = await api('/api/admin/projects');
+            const { data, error } = await supabase
+                .from('projects')
+                .select('*')
+                .order('display_order', { ascending: true });
+            if (error) throw error;
+            projects = data;
             projectsList.innerHTML = projects.map((project) => `
                 <div class="item-card">
                     <div class="item-info">
@@ -156,7 +187,11 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('projects-section').scrollIntoView({ behavior: 'smooth' });
         } else if (deleteButton && window.confirm('Excluir este projeto?')) {
             try {
-                await api(`/api/admin/projects/${encodeURIComponent(deleteButton.dataset.deleteProject)}`, { method: 'DELETE' });
+                const { error } = await supabase
+                    .from('projects')
+                    .delete()
+                    .eq('id', deleteButton.dataset.deleteProject);
+                if (error) throw error;
                 showToast('Projeto excluído');
                 await loadProjects();
             } catch (error) {
@@ -196,8 +231,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 link: document.getElementById('project-link').value,
                 image_url: imageUrl || null,
             };
-            const path = editing ? `/api/admin/projects/${encodeURIComponent(projectId.value)}` : '/api/admin/projects';
-            await api(path, jsonOptions(editing ? 'PUT' : 'POST', project));
+            const result = editing
+                ? await supabase.from('projects').update(project).eq('id', projectId.value)
+                : await supabase.from('projects').insert(project);
+            if (result.error) throw result.error;
             showToast(editing ? 'Projeto atualizado' : 'Projeto adicionado');
             cancelProjectButton.click();
             await loadProjects();
@@ -218,7 +255,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const loadSkills = async () => {
         try {
-            skills = await api('/api/admin/skills');
+            const { data, error } = await supabase
+                .from('skills')
+                .select('*')
+                .order('display_order', { ascending: true });
+            if (error) throw error;
+            skills = data;
             skillsList.innerHTML = skills.map((skill) => `
                 <div class="item-card">
                     <div class="item-info">
@@ -251,7 +293,11 @@ document.addEventListener('DOMContentLoaded', () => {
             cancelSkillButton.style.display = 'block';
         } else if (deleteButton && window.confirm('Excluir habilidade?')) {
             try {
-                await api(`/api/admin/skills/${encodeURIComponent(deleteButton.dataset.deleteSkill)}`, { method: 'DELETE' });
+                const { error } = await supabase
+                    .from('skills')
+                    .delete()
+                    .eq('id', deleteButton.dataset.deleteSkill);
+                if (error) throw error;
                 showToast('Habilidade excluída');
                 await loadSkills();
             } catch (error) {
@@ -281,8 +327,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 category: document.getElementById('skill-category').value,
                 icon: document.getElementById('skill-icon').value,
             };
-            const path = editing ? `/api/admin/skills/${encodeURIComponent(skillId.value)}` : '/api/admin/skills';
-            await api(path, jsonOptions(editing ? 'PUT' : 'POST', skill));
+            const result = editing
+                ? await supabase.from('skills').update(skill).eq('id', skillId.value)
+                : await supabase.from('skills').insert(skill);
+            if (result.error) throw result.error;
             showToast(editing ? 'Habilidade atualizada' : 'Habilidade adicionada');
             cancelSkillButton.click();
             await loadSkills();
